@@ -9,7 +9,7 @@ import { createInterface } from 'node:readline/promises';
 import { stdin, stdout } from 'node:process';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
-const repo = 'leitor-de-conversa';
+const repo = 'leitor-de-conversas';
 const files = [
   '.gitignore','.gitattributes','README.md','SECURITY.md','package.json',
   'docs/index.html','docs/.nojekyll','docs/style.css','docs/icons.js',
@@ -50,7 +50,7 @@ try {
       ok=await cli.question('Criar ' + full + ' nesta conta pessoal e ativar o Pages? Digite SIM para continuar. ');
     } finally { cli.close(); }
     if (ok.trim().toUpperCase() !== 'SIM') throw new Error('Publicação cancelada.');
-    run('gh',['repo','create',full,'--public','--description','Leitor local de uma conversa exportada']);
+    run('gh',['repo','create',full,'--public','--description','Leitor local de conversas exportadas']);
     run('git',['remote','add','origin','https://github.com/'+full+'.git']);
     run('git',['-c','credential.helper=','-c','credential.helper=!gh auth git-credential','push','-u','origin','main']);
     const api='repos/'+full+'/pages';
