@@ -19,7 +19,12 @@ test('publicação contém somente o leitor sem dados embutidos', () => {
   }
 });
 test('scripts compilam juntos, caminhos relativos e IDs consistentes', () => {
-  const scripts = [...html.matchAll(/<script src="(.*?)"/g)].map(m => m[1]);
+  const version = require('../package.json').version;
+  const urls = [...html.matchAll(/<script src="(.*?)"/g)].map(m => m[1]);
+  assert.ok(urls.every(url => url.endsWith('?v=' + version)));
+  assert.ok(html.includes('style.css?v=' + version));
+  assert.match(html, /id="file" multiple/);
+  const scripts = urls.map(url => url.split('?')[0]);
   assert.deepEqual(scripts, ['core.js','vault.js','icons.js','app.js']);
   const code = scripts.map(read).join('\n');
   new vm.Script(code);

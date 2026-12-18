@@ -2,7 +2,7 @@
 import { chromium, webkit } from 'playwright';
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { createHash } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
 import { once } from 'node:events';
 import assert from 'node:assert/strict';
 
@@ -10,14 +10,29 @@ const text = Array.from({ length: 320 }, (_, i) =>
   '[10/01/2025, 12:00:00] ' + (i % 2 ? 'Dois' : 'Um') + ': ' +
   (i === 15 ? 'Café https://example.org' : i === 29 ? 'Mensagem apagada' : 'Teste ' + (i + 1))
 ).join('\n') + '\n';
-const hash = createHash('sha256').update('leitor:v1:' + text).digest('hex');
+// Generate both ZIP modes using the Python standard library on the CI runner.
+function zip(name, body, withAttachment = false) {
+  const buffer = execFileSync('python3', ['-c', `
+import io, sys, zipfile
+buf = io.BytesIO()
+media = sys.argv[1] == 'true'
+with zipfile.ZipFile(buf, 'w', compression=zipfile.ZIP_STORED if media else zipfile.ZIP_DEFLATED) as z:
+    z.writestr('_chat.txt', sys.stdin.buffer.read())
+    if media:
+        z.writestr('00000001-Teste.pdf', b'%PDF-1.4')
+sys.stdout.buffer.write(buf.getvalue())
+`, String(withAttachment)], {input: body});
+  return { name, mimeType: 'application/zip', buffer };
+}
+const short = '[02/02/2025, 10:00:00] Um: Mensagem curta\n' +
+  '[02/02/2025, 10:00:01] Dois: <anexado: 00000001-Teste.pdf>\n';
 const types = { '.js': 'text/javascript', '.html': 'text/html', '.css': 'text/css', '.svg': 'image/svg+xml' };
 const files = ['index.html','app.js','vault.js','core.js','icons.js','style.css','pattern.svg'];
 const server = createServer((req, res) => {
-  const name = req.url === '/' ? 'index.html' : req.url.slice(1);
+  const path = req.url.split('?')[0];
+  const name = path === '/' ? 'index.html' : path.slice(1);
   if (!files.includes(name)) { res.writeHead(404); res.end(); return; }
-  let body = readFileSync(new URL('../docs/' + name, import.meta.url), 'utf8');
-  if (name === 'core.js') body = body.replace(/const MESSAGE_KEY = '[a-f0-9]+'/, "const MESSAGE_KEY = '" + hash + "'");
+  const body = readFileSync(new URL('../docs/' + name, import.meta.url), 'utf8');
   res.setHeader('Content-Type', types[name.slice(name.lastIndexOf('.'))] + '; charset=utf-8');
   res.end(body);
 });
@@ -35,7 +50,12 @@ try {
       page.on('pageerror', error => errors.push(error.message));
       const click = name => page.getByRole('button',{ name, exact: true }).click();
       await page.goto(origin);
-      await page.locator('#file').setInputFiles({ name:'_chat.txt', mimeType:'text/plain', buffer:Buffer.from(text) });
+      await page.locator('#file').setInputFiles([
+        zip('primeira.zip', text), zip('segunda.zip', short, true),
+      ]);
+      await page.getByText(/320 registros · somente texto/).waitFor();
+      await page.getByText(/2 registros · 1 anexo/).waitFor();
+      await click('primeira.zip');
       await page.locator('#chat').waitFor();
       await click('Pesquisar');
       await page.locator('#term').fill('cafe');
@@ -54,6 +74,20 @@ try {
       await page.getByLabel('Número do registro').fill('1');
       await click('Ir para o registro');
       await page.locator('[data-id="0"]').waitFor();
+      await click('Mais opções');
+      await click('Trocar arquivo');
+      await click('segunda.zip');
+      await page.locator('#messages .msgtext').filter({hasText:'Mensagem curta'}).waitFor();
+      assert.equal(await page.locator('#messages .item').count(), 2);
+      await click('Favoritas');
+      await page.locator('#panel .empty-state').waitFor();
+      await click('Fechar');
+      await click('Mais opções');
+      await click('Trocar arquivo');
+      await click('primeira.zip');
+      await page.locator('#panel').waitFor({state:'hidden'});
+      await click('Favoritas');
+      await page.locator('#panel .result').click();
       await click('Mais opções');
       await click('Guardar com senha');
       await page.getByLabel('Senha com 10 caracteres ou mais').fill('Amostra fictícia 13');

@@ -48,8 +48,20 @@ test('só cria links de navegação web e não interpreta HTML', () => {
   assert.deepEqual(links.map(l => l.href), ['https://example.org/a(b)', 'https://www.example.org/']);
   assert.equal(rows[7].links[0].href, 'https://example.org/a?q=1&b=2');
 });
-test('rejeita conversa alheia ou modificada', async () => {
-  await assert.rejects(Reader.load(new File([fixture], '_chat.txt')), /vinculada/);
+test('aceita textos de datas e conteúdos diferentes, sem exigir identificação fixa', async () => {
+  const a = await Reader.load(new File([fixture], '_chat.txt'));
+  const b = await Reader.load(new File([fixture.replaceAll('01/01/2025', '18/01/2025')], 'outra.TXT'));
+  assert.equal(a.rows.length, 9);
+  assert.equal(b.rows.at(-1).day, '2025-01-18');
+  assert.notEqual(a.sha, b.sha);
+  assert.equal(a.entries.size, 0);
+});
+test('sinaliza texto inválido, datas impossíveis e grupos', async () => {
+  const load = value => Reader.load(new File([value], '_chat.txt'));
+  await assert.rejects(load('sem cabeçalho'), /Não reconheci/);
+  await assert.rejects(load(fixture.replace('31/12/2024', '31/02/2024')), /Data ou horário/);
+  await assert.rejects(load(fixture + '[01/01/2025, 00:00:08] Três: oi'), /duas pessoas/);
+  await assert.rejects(load(Uint8Array.from([255])), /UTF-8/);
 });
 test('CRC-32 confere com vetor padrão', () => {
   assert.equal(Reader.crc32(Buffer.from('123456789')), 0xcbf43926);
@@ -80,6 +92,9 @@ function makeZip(compress, bad = false) {
 for (const compressed of [true, false]) {
   test('lê ZIP em subpasta, compressão ' + compressed, async () => {
     const zip = makeZip(compressed);
+    const parsed = await Reader.load(zip);
+    assert.equal(parsed.rows.length, 9);
+    assert.equal(parsed.entries.size, 0);
     const entries = await Reader.directory(zip);
     const bytes = await Reader.extract(zip, entries.get('chat'));
     assert.equal(new TextDecoder().decode(bytes), fixture);
@@ -88,6 +103,7 @@ for (const compressed of [true, false]) {
 test('rejeita CRC incorreto e índice truncado', async () => {
   const zip = makeZip(true, true);
   const entries = await Reader.directory(zip);
+  await assert.rejects(Reader.load(zip), /integridade/);
   await assert.rejects(Reader.extract(zip, entries.get('chat')), /integridade/);
   await assert.rejects(Reader.directory(zip.slice(0, -1)));
 });
