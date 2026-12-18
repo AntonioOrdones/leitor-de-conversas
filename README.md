@@ -1,6 +1,6 @@
 # Leitor de conversa
 
-[**Abrir o leitor no GitHub Pages**](https://antonioordones.github.io/anderson/)
+[**Abrir o leitor no GitHub Pages**](https://antonioordones.github.io/leitor-de-conversas/)
 
 Visualizador de uma única conversa exportada, com navegação inspirada no iPhone. O leitor é estático e funciona sem conta de usuário, servidor de dados ou bibliotecas de terceiros no navegador.
 
