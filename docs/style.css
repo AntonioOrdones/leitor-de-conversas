@@ -282,3 +282,8 @@ textarea { height:210px }
   #print strong { display:block; font-size:10pt; color:#414b50; margin-bottom:5px }
   #print pre { font-size:11pt }
 }
+
+/* A file name and its date range must be readable even on compact phones. */
+.action.source-item .acttext { display:block; overflow-wrap:anywhere; line-height:1.3 }
+.action.source-item small { line-height:1.5; margin-top:5px }
+#gate .fine { max-width:250px }

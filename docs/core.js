@@ -5,9 +5,6 @@
 const Reader = (() => {
   const encoder = new TextEncoder();
   const decoder = new TextDecoder('utf-8', { fatal: true });
-  const MESSAGE_KEY = '9863767dbda22e3bee6d1ac17330f5c0bff9818604c4a19f39eab1c03d2e818e';
-  const ENTRY_KEY = '1797c56fe9ea8fe019938197ddc22979aae829529e4f25e546c3b997c5cc52cf';
-  const AUDIO_KEY = '43b3db87c83d98478a69d2ebd093496fd2abc99ca629eec337f6269aca7437da';
   const mime = {
     jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp', mp4: 'video/mp4',
     mov: 'video/quicktime', opus: 'audio/ogg; codecs=opus', pdf: 'application/pdf',
@@ -18,7 +15,6 @@ const Reader = (() => {
   const fold = value => value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
   const hex = bytes => Array.from(new Uint8Array(bytes), c => c.toString(16).padStart(2, '0')).join('');
   const digest = async data => hex(await crypto.subtle.digest('SHA-256', data));
-  const fingerprint = s => digest(encoder.encode(s));
   const plain = s => s.replace(/[\u200e\u200f]/g, '');
   const justName = name => name.split(/[\\/]/).pop();
   function ensure(condition, message = 'Arquivo inválido ou incompleto. Selecione o ZIP original.') {
@@ -43,6 +39,7 @@ const Reader = (() => {
   }
 
   function parse(text) {
+    ensure(typeof text === 'string' && text.trim().length, 'O texto da conversa está vazio.');
     const rows = [];
     const header = /^[\u200e\u200f]*\[(\d{2})\/(\d{2})\/(\d{4}), (\d\d:\d\d:\d\d)\] ([^:\n]+): ?(.*)$/u;
     const parts = text.split(/(\r\n|\r|\n)/u);
@@ -51,18 +48,24 @@ const Reader = (() => {
       const i = pos / 2, line = parts[pos];
       const h = line.match(header);
       if (h) {
+        const day = h[3] + '-' + h[2] + '-' + h[1];
+        const stamp = new Date(day + 'T' + h[4] + 'Z');
+        ensure(Number.isFinite(stamp.getTime()) && stamp.toISOString().slice(0, 19) === day + 'T' + h[4],
+          'Data ou horário inválido na linha ' + (i + 1) + '.');
         rows.push({
-          id: rows.length, line: i + 1, day: h[3] + '-' + h[2] + '-' + h[1],
+          id: rows.length, line: i + 1, day,
           date: h[1] + '/' + h[2] + '/' + h[3], time: h[4],
           sender: h[5], raw: line, body: h[6],
         });
       } else if (rows.length) {
         rows.at(-1).raw += parts[pos - 1] + line;
         rows.at(-1).body += '\n' + line;
-      } else ensure(false);
+      } else ensure(false, 'Não reconheci a conversa. Selecione o ZIP exportado pelo WhatsApp no iPhone ou o _chat.txt.');
     }
     const names = [...new Set(rows.map(row => row.sender))];
-    ensure(names.length === 2, 'A conversa precisa ter os dois participantes previstos.');
+    ensure(names.length === 2, 'O leitor aceita uma conversa entre duas pessoas por arquivo.');
+    // Match only safe document types for inline presentation. Unknown suffixes
+    // remain readable as text, without creating an executable attachment URL.
     for (const row of rows) {
       const body = plain(row.body);
       const match = body.match(/<anexado: ((\d{8})-[^>\n]+)>/u);
@@ -70,9 +73,8 @@ const Reader = (() => {
       row.edited = body.endsWith('<Mensagem editada>');
       row.text = body.replace(/ ?<Mensagem editada>$/u, '').trimEnd();
       row.kind = 'text';
-      if (match) {
-        const ext = match[1].split('.').pop().toLowerCase();
-        ensure(Object.hasOwn(mime, ext));
+      const ext = match?.[1].split('.').pop().toLowerCase();
+      if (match && Object.hasOwn(mime, ext)) {
         row.file = { id: match[2], name: match[1], label: match[1].slice(9), ext, mime: mime[ext] };
         row.text = row.text.replace(match[0], '').trimEnd();
         if (ext === 'webp') row.kind = 'sticker';
@@ -80,12 +82,12 @@ const Reader = (() => {
         else if (['jpg', 'png'].includes(ext)) row.kind = 'photo';
         else if (['mp4', 'mov'].includes(ext)) row.kind = 'video';
         else row.kind = 'doc';
-      } else if (/^(As mensagens e ligações são protegidas|Você (?:des)?bloqueou essa pessoa$)/u.test(body)
-          || body === names[0] + ' está na sua lista de contatos') {
+      } else if (/^(As mensagens e ligações são protegidas|Você (?:des)?bloqueou essa pessoa\.?$)/u.test(body)
+          || body.replace(/\.$/u, '') === names[0] + ' está na sua lista de contatos') {
         row.kind = 'system';
       } else if (/^Ligação de (?:voz|vídeo)(?: perdida)?\./u.test(body)) row.kind = 'call';
       else if (/^(Mensagem apagada|Você apagou essa mensagem)$/iu.test(body)) row.kind = 'deleted';
-      else if (/^(imagem ocultada|áudio ocultado|vídeo omitido)$/iu.test(body)) row.kind = 'missing';
+      else if (/^(imagem ocultada|áudio ocultado|vídeo omitido|figurinha omitida|GIF omitido|Cartão do contato omitido|documento omitido)\.?$/iu.test(body)) row.kind = 'missing';
       else if (!row.text) row.kind = 'empty';
       row.links = linksOf(row.text);
       row.index = fold(body + '\n' + row.date + ' ' + row.time);
@@ -127,7 +129,7 @@ const Reader = (() => {
     const count = short(tail, pos + 10);
     const offset = int(tail, pos + 16);
     const size = int(tail, pos + 12);
-    ensure(count < 2000 && size < 4 * 1024 * 1024 && offset + size <= blob.size - tailSize + pos);
+    ensure(count < 20000 && size < 12 * 1024 * 1024 && offset + size <= blob.size - tailSize + pos);
     const view = await read(blob, offset, size);
     const entries = new Map();
     let cursor = 0;
@@ -140,22 +142,28 @@ const Reader = (() => {
       ensure(next <= size && !(u16(8) & 1));
       const member = new TextDecoder().decode(new Uint8Array(view.buffer, cursor + 46, nameSize));
       const name = justName(member);
+      if (member.startsWith('__MACOSX/') || name.startsWith('._')) { cursor = next; continue; }
       const original = member.match(/^arquivos\/(\d{8})\.[a-z0-9]+$/iu);
       const audio = member.match(/^compativel\/(\d{8})\.m4a$/iu);
-      let id = name === '_chat.txt' ? 'chat' : name.match(/^(\d{8})-/u)?.[1];
+      let id = name.toLowerCase() === '_chat.txt' ? 'chat' : name.match(/^(\d{8})-/u)?.[1];
       if (member === 'Abrir.html') id = 'offline';
       if (original) id = original[1];
       if (audio) id = 'audio-' + audio[1];
       if (id) {
-        const entry = { id, method: u16(10), crc: u32(16), packed: u32(20), size: u32(24), pos: u32(42) };
-        ensure(!entries.has(id) && [0, 8].includes(entry.method));
-        ensure(entry.size <= (['chat', 'offline'].includes(id) ? 3 : 64) * 1024 * 1024 && entry.packed < 66 * 1024 * 1024);
+        const entry = { id, ext: name.split('.').pop().toLowerCase(), method: u16(10), crc: u32(16), packed: u32(20), size: u32(24), pos: u32(42) };
+        ensure(!entries.has(id), 'O ZIP contém arquivos repetidos ou mais de uma conversa. Abra cada exportação separadamente.');
+        ensure([0, 8].includes(entry.method), 'Método de compressão incompatível. Use o ZIP original do WhatsApp.');
         ensure(entry.pos + 30 + entry.packed <= offset);
+        const text = id === 'chat' || id === 'offline';
+        if (!text && (entry.size > 64 * 1024 * 1024 || entry.packed > 66 * 1024 * 1024)) {
+          cursor = next; continue;
+        }
+        ensure(!text || (entry.size <= 16 * 1024 * 1024 && entry.packed <= 17 * 1024 * 1024), 'O texto da conversa excede 16 MB.');
         entries.set(id, entry);
       }
       cursor = next;
     }
-    ensure(entries.has('chat') !== entries.has('offline'), 'Selecione o ZIP do WhatsApp ou o pacote offline desta conversa.');
+    ensure(entries.has('chat') !== entries.has('offline'), 'Escolha um ZIP com _chat.txt ou um pacote offline com Abrir.html.');
     return entries;
   }
   async function extract(blob, entry) {
@@ -203,35 +211,38 @@ const Reader = (() => {
     let entries = new Map();
     let raw;
     if (/\.txt$/i.test(file.name)) {
-      ensure(file.size < 3 * 1024 * 1024);
+      ensure(file.size <= 16 * 1024 * 1024, 'O texto da conversa excede 16 MB.');
       raw = new Uint8Array(await file.arrayBuffer());
     } else {
       entries = await directory(file);
-      const originals = [], compatible = [];
-      for (const entry of entries.values()) {
-        if (entry.id === 'chat' || entry.id === 'offline') continue;
-        const target = entry.id.startsWith('audio-') ? compatible : originals;
-        target.push([entry.id.slice(-8), entry.size, entry.crc].join(':'));
-      }
-      ensure(await fingerprint('itens:v1:' + originals.sort().join('|')) === ENTRY_KEY,
-        'Os anexos não conferem. Use o ZIP original, o pacote offline ou o _chat.txt.');
-      if (entries.has('offline')) {
-        ensure(await fingerprint('itens:v1:' + compatible.sort().join('|')) === AUDIO_KEY,
-          'As cópias de áudio não conferem. Use o pacote offline completo.');
-        raw = offlineText(await extract(file, entries.get('offline')));
-      } else {
-        ensure(!compatible.length);
-        raw = await extract(file, entries.get('chat'));
-      }
+      raw = entries.has('offline') ? offlineText(await extract(file, entries.get('offline')))
+        : await extract(file, entries.get('chat'));
     }
-    const text = decoder.decode(raw);
-    ensure(await fingerprint('leitor:v1:' + text.replace(/\r\n?/g, '\n')) === MESSAGE_KEY,
-      'Este visualizador abre somente a exportação vinculada. Selecione o arquivo original.');
+    let text;
+    try { text = decoder.decode(raw); }
+    catch { throw new Error('O texto não está em UTF-8. Use o arquivo original do WhatsApp.'); }
     const result = parse(text);
-    return { ...result, raw, sha: await digest(raw), entries,
+
+    // Each export stands on its own. Only reference numeric IDs from this
+    // transcript and this ZIP, with matching file extensions. TXT-only and
+    // media-free archives are valid. CRC is checked when a member is read.
+    const files = new Map();
+    for (const { file: ref } of result.rows) {
+      if (!ref) continue;
+      const original = entries.get(ref.id);
+      if (original?.ext !== ref.ext) continue;
+      files.set(ref.id, original);
+      const copy = entries.get('audio-' + ref.id);
+      if (entries.has('offline') && ref.ext === 'opus' && copy?.ext === 'm4a') files.set(copy.id, copy);
+    }
+    const sha = await digest(raw);
+    // v1 stored favorite positions under a prefix of a normalized TXT digest.
+    // Use that prefix for preference migration only, never as an import filter.
+    const legacy = (await digest(encoder.encode('leitor:v1:' + text.replace(/\r\n?/g, '\n')))).slice(0, 8);
+    return { ...result, raw, sha, legacy, entries: files,
       async getBlob(row, playback = false) {
-        const useM4A = playback && row.kind === 'audio' && entries.has('offline');
-        const bytes = await extract(file, entries.get((useM4A ? 'audio-' : '') + row.file.id));
+        const useM4A = playback && row.kind === 'audio' && files.has('audio-' + row.file.id);
+        const bytes = await extract(file, files.get((useM4A ? 'audio-' : '') + row.file.id));
         return new Blob([bytes], { type: useM4A ? 'audio/mp4' : row.file.mime });
       } };
   }

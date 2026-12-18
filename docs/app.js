@@ -18,7 +18,10 @@
     try { localStorage.setItem(localKey + key, JSON.stringify(value)); }
     catch { toast('Esta preferência vale só para esta sessão.'); }
   }
-  const starred = new Set(readPref('favorites', []));
+  const starred = new Set();
+  const opened = new Map();
+  let favoriteKey;
+  const sourceLabel = file => file.name || 'Conversa exportada';
   const selected = new Set();
   const nf = new Intl.NumberFormat('pt-BR');
   const longDay = new Intl.DateTimeFormat('pt-BR', { day: 'numeric', month: 'long', year: 'numeric' });
@@ -76,7 +79,7 @@
     toastTimer = setTimeout(() => { $('toast').hidden = true; }, 3100);
   }
   function avatar(name, large = false) {
-    const names = name.split(/\s+/);
+    const names = name.replace(/^~/u, '').trim().split(/\s+/);
     return el('span', 'avatar' + (large ? ' large' : ''), names[0][0] + names.at(-1)[0]);
   }
   function updateTheme() {
@@ -105,11 +108,11 @@
   };
   function gateState() {
     $('unlock').hidden = $('forget').hidden = !state.saved;
-    $('welcome').textContent = state.saved ? 'Conversa protegida' : 'Abrir conversa';
+    $('welcome').textContent = state.saved ? 'Conversa protegida' : 'Leitor de conversas';
     $('intro').textContent = state.saved ? 'Digite a senha que você escolheu neste navegador.'
-      : 'Escolha o ZIP do WhatsApp ou o pacote offline, sem extrair. Para ler só o texto, selecione o _chat.txt.';
+      : 'Selecione um ou mais ZIPs do WhatsApp, sem extrair. Você também pode abrir um TXT ou o pacote offline.';
     $('choose').className = state.saved ? 'linkbtn' : 'primary';
-    $('choose').textContent = state.saved ? 'Usar arquivo original' : 'Escolher arquivo';
+    $('choose').textContent = state.saved ? 'Abrir outros arquivos' : 'Escolher arquivos';
   }
   function loading(value, message) {
     state.busy = value;
@@ -135,28 +138,89 @@
     catch (error) {
       const message = error.constructor === Error ? error.message : 'Não foi possível ler este arquivo. Selecione o ZIP da conversa ou o TXT.';
       loading(false, message);
-      if (chat) toast(message);
+      if (chat || panel.open) toast(message);
     }
   }
-  source.onchange = () => { const file = source.files[0]; source.value = ''; importFile(file); };
+  function fileSummary(data) {
+    const available = data.rows.filter(r => r.file && data.entries.has(r.file.id)).length;
+    const range = data.rows[0].date + ' a ' + data.rows.at(-1).date;
+    return range + ' · ' + nf.format(data.rows.length) + ' registros · ' +
+      (available ? nf.format(available) + (available === 1 ? ' anexo' : ' anexos') : 'somente texto');
+  }
+  function filePicker() {
+    const body = show('Arquivos selecionados');
+    const items = [];
+    for (const [file, note] of opened) {
+      const entry = action(sourceLabel(file), original === file ? 'check' : 'file', () => {
+        if (file === original) closePanel();
+        else return importFile(file);
+      }, note);
+      entry.classList.add('source-item');
+      items.push(entry);
+    }
+    body.append(box(...items), box(action('Escolher mais arquivos', 'folder', () => source.click())));
+  }
+  async function chooseFiles(files) {
+    if (!files.length || state.busy) return;
+    if (files.length === 1) return importFile(files[0]);
+    // Keep only local File handles and summaries for inactive conversations.
+    // Reading the ZIP index and TXT here never decompresses the media.
+    loading(true, 'Lendo arquivos…');
+    for (const [i, file] of files.entries()) {
+      $('notice').textContent = 'Lendo arquivo ' + (i + 1) + ' de ' + files.length + '…';
+      try { opened.set(file, fileSummary(await Reader.load(file))); }
+      catch (error) {
+        opened.set(file, error.constructor === Error ? error.message : 'Não foi possível ler este arquivo.');
+      }
+    }
+    loading(false, '');
+    filePicker();
+  }
+  source.onchange = () => {
+    const files = Array.from(source.files);
+    source.value = '';
+    chooseFiles(files);
+  };
   addEventListener('dragover', event => event.preventDefault());
   addEventListener('drop', event => {
     event.preventDefault();
-    if (!chat) importFile(event.dataTransfer.files[0]);
+    if (!manifest) chooseFiles(Array.from(event.dataTransfer.files));
   });
   function hasFile(row) { return !!(manifest?.[row.file.id] || chat.entries.has(row.file.id)); }
   function fileSize(row) { return manifest?.[row.file.id]?.size ?? chat.entries.get(row.file.id)?.size; }
   async function start(file) {
     const data = await Reader.load(file);
-    const previous = chat ? currentId() : null;
+    const previous = chat?.sha === data.sha ? currentId() : null;
+    clearTimeout(delay);
+    clearTimeout(scrollTimer);
+    $('floatingDay').hidden = true;
+    playing?.pause();
+    playing = null;
+    selected.clear();
+    state.selecting = false;
+    state.history = [];
+    state.query = '';
+    mediaQuery = '';
+    activeTab = 0;
+    galleryRendered = 0;
+    $('print').replaceChildren();
     if (panel.open) closePanel();
+    $('gate').inert = false;
     chat = data;
     original = file;
     rows = data.rows;
+    opened.set(file, fileSummary(data));
+    favoriteKey = 'favorites:' + chat.sha;
+    const legacy = localKey === 'leitor:' + data.legacy + ':' ? readPref('favorites', []) : [];
+    starred.clear();
+    const stored = readPref(favoriteKey, legacy);
+    if (Array.isArray(stored)) {
+      for (const id of stored) if (Number.isInteger(id) && rows[id]) starred.add(id);
+    }
     allMedia = rows.filter(r => ['photo', 'video', 'sticker'].includes(r.kind));
     $('gate').hidden = true;
     $('chat').hidden = false;
-    $('side').replaceChildren(new Option('Todos', ''), ...data.names.map(n => new Option(n.split(' ')[0], n)));
+    $('side').replaceChildren(new Option('Todos', ''), ...data.names.map(n => new Option(n.replace(/^~/u, '').split(' ')[0], n)));
     $('when').min = rows[0].day;
     $('when').max = rows.at(-1).day;
     loading(false, '');
@@ -164,10 +228,10 @@
     resetSearch();
     toolbar();
     renderAt(previous ?? rows.length - 1, previous === null ? 'bottom' : 'center');
-    if (previous !== null) toast(chat.entries.size ? 'Anexos disponíveis.' : 'Texto carregado.');
+    if (!manifest && !chat.entries.size) toast('Esta exportação contém somente texto.');
   }
   function mainHeader() {
-    const name = chat.names[0];
+    const name = chat.names[0].replace(/^~/u, '').trim() || chat.names[0];
     const contact = btn('Dados da conversa', showInfo, null, 'contact');
     const caption = el('span', 'contact-text');
     caption.append(el('strong', '', name), el('small', '', 'Reconstrução do texto exportado'));
@@ -610,6 +674,7 @@
     panel.close();
     panel.replaceChildren();
     $('chat').inert = false;
+    $('gate').inert = false;
     lastFocus?.focus({ preventScroll: true });
   }
   function show(title, back = null, className = '') {
@@ -626,6 +691,7 @@
     const body = el('div', 'pbody');
     panel.replaceChildren(head, body);
     $('chat').inert = true;
+    $('gate').inert = true;
     if (!panel.open) panel.show();
     head.querySelector('button')?.focus({ preventScroll: true });
     return body;
@@ -633,11 +699,13 @@
   function menu() {
     const body = show('Conversa');
     const extras = [];
-    if (!manifest && !chat.entries.size) extras.push(action('Vincular o ZIP com anexos', 'folder', () => source.click()));
+
     if (!portable) extras.push(action('Guardar com senha', 'lock', protect,
       state.saved ? 'Substituir a cópia deste navegador' : 'Opcional, só neste navegador'));
     if (!portable) extras.push(action('Fechar conversa', 'box', () => location.reload()));
-    body.append(box(action('Dados da conversa', 'info', showInfo),
+    body.append(box(!manifest && action('Trocar arquivo', 'folder', filePicker,
+      opened.size + (opened.size === 1 ? ' arquivo aberto' : ' arquivos selecionados')),
+      action('Dados da conversa', 'info', showInfo),
       action('Mídias, links e docs', 'photo', () => collection()),
       action('Favoritas', 'star', favorites),
       action('Pesquisar', 'search', () => searchMode(true))),
@@ -702,7 +770,7 @@
     reversals.length && action('Horários fora de sequência', 'info', () => results(reversals, 'Horários fora de sequência'),
       reversals.length + ' registros com horário anterior ao precedente. Ordem original mantida.'),
     action('Baixar texto original', 'downfile', () => download(new Blob([chat.raw], { type: 'text/plain' }), '_chat.txt')),
-    !available && action('Vincular o ZIP com anexos', 'folder', () => source.click())),
+    !manifest && action('Trocar arquivo', 'folder', filePicker, sourceLabel(original))),
     box(details));
   }
   function calendar(back = null) {
@@ -754,6 +822,7 @@
     const submit = el('button', 'primary', 'Guardar com senha');
     const progress = el('p');
     progress.setAttribute('role', 'status');
+    if (state.saved) form.append(el('p', '', 'Apenas uma cópia pode ficar salva. Ao guardar este arquivo, você substituirá a cópia protegida anterior.'));
     form.append(el('p', '', 'A cópia de ' + bytesLabel(original.size) + ' ficará criptografada neste navegador. A senha será pedida ao reabrir o site.'),
       el('p', '', 'Mantenha o original. O navegador pode remover dados locais e não há recuperação de senha.'),
       password, again, submit, progress);
@@ -937,7 +1006,7 @@
     if (!hasFile(row)) {
       const empty = el('div', 'empty-state');
       empty.append(el('p', '', 'Escolha o ZIP do WhatsApp ou o pacote offline para acessar todos os anexos.'),
-        btn('Vincular ZIP', () => source.click(), null, 'primary'));
+        btn('Escolher ZIP', () => source.click(), null, 'primary'));
       stage.append(empty); return;
     }
     bottom.append(btn('Baixar original', () => saveItem(row), 'downfile'));
@@ -997,7 +1066,7 @@
       row.file && action('Abrir ' + typeName[row.kind].toLowerCase(), 'folder', () => showFile(row, () => messageMenu(row))),
       action(isStar ? 'Remover das favoritas' : 'Favoritar', 'star', () => {
         if (isStar) starred.delete(row.id); else starred.add(row.id);
-        savePref('favorites', [...starred]);
+        savePref(favoriteKey, [...starred]);
         closePanel();
         item(row.id)?.replaceWith(message(row));
         toast(isStar ? 'Removida das favoritas.' : 'Marcada neste navegador.');
@@ -1068,18 +1137,18 @@
       }),
       action('Favoritar seleção', 'star', () => {
         for (const i of selected) starred.add(i);
-        savePref('favorites', [...starred]);
+        savePref(favoriteKey, [...starred]);
         endSelection();
       }), action('Encerrar seleção', 'close', endSelection)));
   }
   addEventListener('afterprint', () => $('print').replaceChildren());
   addEventListener('keydown', e => {
-    if (!chat) return;
+    if (!chat && !panel.open) return;
     if (e.key === 'Escape') {
       if (panel.open) { if (panelBack) panelBack(); else closePanel(); }
       else if (state.searching) searchMode(false);
       else if (state.selecting) endSelection();
-    } else if (!panel.open && ((e.key.toLowerCase() === 'f' && (e.ctrlKey || e.metaKey))
+    } else if (chat && !panel.open && ((e.key.toLowerCase() === 'f' && (e.ctrlKey || e.metaKey))
         || (e.key === '/' && !/INPUT|TEXTAREA/.test(e.target.tagName)))) {
       e.preventDefault(); searchMode(true);
     } else if (panel.open && panel.classList.contains('viewer') && !e.target.closest('audio,video')) {
