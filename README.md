@@ -1,22 +1,33 @@
 # Leitor de conversas
 
-[**Abrir o leitor no GitHub Pages**](https://antonioordones.github.io/leitor-de-conversas/?v=2.0.0)
+[**Abrir o leitor no GitHub Pages**](https://antonioordones.github.io/leitor-de-conversas/?v=3.0.0)
 
-Visualizador de conversas individuais exportadas pelo WhatsApp no iPhone em português brasileiro, com navegação inspirada no iPhone. O leitor é estático e funciona sem conta de usuário, servidor de dados ou bibliotecas de terceiros no navegador.
+Visualizador de conversas exportadas pelo WhatsApp para Android e iPhone em português brasileiro, com navegação inspirada no iPhone. O leitor é estático e funciona sem conta de usuário, servidor de dados ou bibliotecas de terceiros no navegador.
 
 A página mostra uma **reconstrução do texto exportado**. As cores, a moldura, o avatar de iniciais e o agrupamento visual são escolhas de apresentação. Os horários, autores e registros vêm do arquivo aberto. A tela não comprova entrega, leitura, autoria ou autenticidade e não reproduz ações como enviar, editar ou excluir mensagens e fazer ligações.
 
 ## Como consultar
 
 1. Abra o leitor e toque em **Escolher arquivos**. Para uso local, abra `docs/index.html` mantendo os arquivos ao lado.
-2. Selecione um ou vários ZIPs do WhatsApp, sem descompactar. Também é possível abrir diretamente o `_chat.txt` ou o pacote offline. Se já houver uma cópia protegida, toque em **Abrir outros arquivos**.
+2. Selecione um ou vários ZIPs do WhatsApp, sem descompactar. Também é possível abrir o TXT ou o pacote offline. Se já houver uma cópia protegida, toque em **Abrir outros arquivos**.
 3. Se escolher vários arquivos, confira a data, a quantidade de registros e os anexos de cada um. Toque no que deseja ler. Use **+ → Trocar arquivo** para mudar de versão ou escolher mais arquivos.
-4. Toque no nome do contato para baixar o TXT original ou conferir o SHA-256. O leitor mostra uma exportação por vez na ordem de origem, inclusive quando um horário recua. Ele mantém as versões separadas e associa as favoritas ao texto aberto.
+4. Toque no nome do contato para escolher o remetente à direita, baixar o TXT original ou conferir o SHA-256. O leitor mostra uma exportação por vez na ordem de origem, inclusive quando um horário recua. Ele mantém as versões separadas e associa as favoritas ao texto aberto.
 5. Para reabrir o arquivo atual com senha, use **Mais opções → Guardar com senha**. Só uma cópia pode ser guardada por vez neste navegador. Mantenha os originais em segurança.
+
+### Pastas e arquivos grandes
+
+No Windows, tente abrir o ZIP diretamente. Se o computador tiver dificuldade ou o arquivo tiver um método de compressão diferente, use **Extrair tudo** no Explorador. No leitor, clique em **Abrir pasta extraída** e selecione a pasta que contém o TXT e os anexos. Para trocar de uma conversa aberta para uma pasta, use **+ → Trocar arquivo → Abrir pasta extraída**.
+
+O navegador pode pedir para confirmar o acesso aos arquivos da pasta. Selecione apenas a pasta da exportação. A leitura ocorre no aparelho. Se estiver no OneDrive ou em outro serviço de nuvem, baixe antes os arquivos que quer consultar.
 
 ### Formatos de arquivo
 
-O leitor aceita exportações entre duas pessoas com datas e horas no formato `[dd/mm/aaaa, hh:mm:ss]`. O ZIP precisa conter um único `_chat.txt`, inclusive se não houver mídias. Um ZIP com várias conversas dentro dele deve ser separado por exportação. Cada ZIP deve ter menos de 700 MiB. O texto pode ocupar até 16 MiB e cada anexo, até 64 MiB. Os anexos compatíveis são lidos sob demanda. O nome externo do arquivo pode variar.
+- **Android**. O leitor reconhece o TXT da conversa mesmo quando o nome contém acentos ou emojis. Interpreta horários como `dd/mm/aaaa hh:mm -` e nomes de mídia seguidos por `(arquivo anexado)`.
+- **iPhone**. Aceita o `_chat.txt`, com data e hora entre colchetes e anexos numerados. Os segundos são preservados quando aparecem no arquivo.
+- **Remetentes**. Uma exportação pode conter avisos, um único remetente, duas pessoas ou um grupo. Em conversas de duas pessoas, o segundo nome a aparecer fica à direita por padrão. O leitor permite trocar os lados em **Dados da conversa**. A posição dos balões é uma preferência visual.
+- **Anexos**. A lista de arquivos informa o total de anexos distintos. Quando o mesmo arquivo é citado em várias mensagens, a galeria mantém cada ocorrência no lugar correspondente. O leitor ignora anexos de nome ambíguo.
+- **Limites**. O leitor aceita ZIP e ZIP64 em um volume, sem senha, armazenado ou com Deflate. Ele lê o índice e o texto por partes do ZIP e carrega as mídias conforme a navegação. O TXT deve ter até 32 MiB. O índice pode ter até 150 mil entradas ou 64 MiB. Para abrir um anexo individual acima de 256 MiB, use a pasta extraída. Cada pasta ou ZIP deve conter apenas uma conversa.
+- **Cópia protegida**. Em pastas ou ZIPs a partir de 700 MiB, a cópia com senha inclui somente o texto. O limite se aplica ao armazenamento opcional da cópia. Mantenha os arquivos originais para abrir as mídias.
 
 Os registros que indicam mídias omitidas ou mensagens apagadas continuam visíveis. Para acessar um anexo é necessário abrir a versão que o contém. A leitura de um TXT não recupera anexos ausentes.
 
@@ -78,7 +89,7 @@ npx playwright install chromium webkit
 npm run test:browser
 ~~~
 
-A integração contínua testa o analisador, o formato dos arquivos, a validação de entradas, a separação dos dados e a estrutura da página. O teste de navegador usa o código publicado com ZIPs fictícios, alterna entre versões e verifica a separação das favoritas e a reabertura com senha.
+A integração contínua testa o analisador, o formato dos arquivos, a validação de entradas, a separação dos dados e a estrutura da página. O teste de navegador usa o código publicado com ZIPs, ZIP64 e uma pasta de arquivos fictícios, alterna entre versões e verifica a separação das favoritas e a reabertura com senha.
 
 | Componente | Responsabilidade |
 | --- | --- |

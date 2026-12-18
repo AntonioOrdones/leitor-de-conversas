@@ -1,6 +1,6 @@
 {
   "name": "leitor-de-conversas",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "description": "Leitura local de conversas exportadas do WhatsApp",
   "private": true,
   "engines": { "node": ">=22" },
