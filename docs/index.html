@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; frame-src 'self' blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f7f8f8">
+  <meta name="robots" content="noindex,nofollow,noarchive">
+  <meta name="referrer" content="no-referrer">
+  <title>Conversa • Leitor local</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='11' fill='%23098569'/%3E%3Cpath d='M9 10h22v16H18l-7 5v-5H9z' fill='white'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main id="phone">
+    <div id="status" aria-hidden="true"><time id="clock"></time><span></span><div id="signal"></div></div>
+    <section id="gate" aria-label="Acesso local">
+      <div class="gate-inner">
+        <div class="brand" id="brand"></div>
+        <h1 id="welcome">Abrir conversa</h1>
+        <p id="intro">Selecione o ZIP exportado pelo WhatsApp ou o arquivo _chat.txt desta conversa.</p>
+        <form id="unlock" hidden>
+          <input aria-label="Senha da cópia local" type="password" id="key" autocomplete="current-password" required placeholder="Senha da cópia local">
+          <button class="primary">Desbloquear</button>
+        </form>
+        <button id="choose" class="primary">Escolher arquivo</button>
+        <button id="forget" class="danger linkbtn" hidden>Apagar a cópia deste navegador</button>
+        <p class="fine" id="assurance">O arquivo fica no seu aparelho. As mensagens e os anexos são lidos aqui mesmo.</p>
+        <p id="notice" role="status"></p>
+      </div>
+    </section>
+    <section id="chat" hidden aria-label="Conversa reconstruída">
+      <header id="profile"></header>
+      <section id="find" hidden aria-label="Pesquisa">
+        <div class="searchbar">
+          <input type="search" placeholder="Pesquisar na conversa" id="term" aria-label="Pesquisar na conversa" autocomplete="off" spellcheck="false">
+          <button class="linkbtn" id="cancel">Cancelar</button>
+        </div>
+        <div class="filters">
+          <select id="side" aria-label="Filtrar por participante"></select>
+          <input id="when" type="date" aria-label="Filtrar por dia">
+          <button class="linkbtn" id="resetFilter">Limpar</button>
+        </div>
+      </section>
+      <div id="scroller">
+        <section id="messages" tabindex="0" role="list" aria-label="Histórico de mensagens"></section>
+        <div id="floatingDay" hidden></div>
+        <div id="jumps"></div>
+      </div>
+      <footer id="toolbar"></footer>
+    </section>
+    <div id="home" aria-hidden="true"></div>
+    <dialog id="panel" aria-labelledby="panelTitle"></dialog>
+    <div id="toast" role="status" hidden></div>
+    <input type="file" id="file" hidden accept=".zip,.txt,application/zip,text/plain">
+    <noscript>Ative o JavaScript no seu navegador para consultar a conversa.</noscript>
+  </main>
+  <section id="print"></section>
+  <!-- LOCAL_DATA -->
+  <script src="core.js"></script>
+  <script src="vault.js"></script>
+  <script src="icons.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
