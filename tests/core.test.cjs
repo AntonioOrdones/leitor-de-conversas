@@ -56,11 +56,11 @@ test('aceita textos de datas e conteúdos diferentes, sem exigir identificação
   assert.notEqual(a.sha, b.sha);
   assert.equal(a.entries.size, 0);
 });
-test('sinaliza texto inválido, datas impossíveis e grupos', async () => {
+test('sinaliza texto inválido e datas impossíveis', async () => {
   const load = value => Reader.load(new File([value], '_chat.txt'));
   await assert.rejects(load('sem cabeçalho'), /Não reconheci/);
   await assert.rejects(load(fixture.replace('31/12/2024', '31/02/2024')), /Data ou horário/);
-  await assert.rejects(load(fixture + '[01/01/2025, 00:00:08] Três: oi'), /duas pessoas/);
+  assert.equal((await load(fixture + '[01/01/2025, 00:00:08] Três: oi')).names.length, 3);
   await assert.rejects(load(Uint8Array.from([255])), /UTF-8/);
 });
 test('CRC-32 confere com vetor padrão', () => {
@@ -116,4 +116,76 @@ test('no pacote offline lê somente o texto codificado e ignora o HTML', () => {
   assert.equal(Buffer.from(raw).toString('utf8'), fixture);
   assert.throws(() => Reader.offlineText(Buffer.from('<html>sem dados</html>')), /inválido/);
   assert.throws(() => Reader.offlineText(Buffer.from(html.replace(body, '<img src=x>'))), /inválido/);
+});
+
+const android = [
+  '08/08/2020 13:57 - As mensagens e ligações são protegidas.',
+  '08/08/2020 14:51 - Um 🐦: \u200eIMG-001.jpg (arquivo anexado)',
+  'Legenda que continua\nna próxima linha',
+  '09/08/2020 15:09 - Dois: <Mídia oculta>\nLegenda preservada',
+  '18/12/2026 08:58 - Dois: IMG-001.jpg (arquivo anexado)',
+  '18/12/2026 08:59 - Um 🐦: Ação.pdf (arquivo anexado)',
+  '18/12/2026 09:00 - Dois: AUD-001.mp3 (arquivo anexado)',
+  '18/12/2026 09:01 - Dois: DOC-001. (arquivo anexado)',
+].join('\r\n') + '\r\n';
+test('Android preserva avisos, minutos, repetição, legendas e o TXT original', async () => {
+  const d = await Reader.load(new File([android], 'exportação.txt'));
+  assert.equal(d.format, 'Android');
+  assert.deepEqual(d.names, ['Um 🐦', 'Dois']);
+  assert.deepEqual(d.rows.map(x => x.kind), ['system','photo','missing','photo','doc','audio','doc']);
+  assert.equal(d.rows[0].time, '13:57');
+  assert.equal(d.rows[1].text, 'Legenda que continua\nna próxima linha');
+  assert.equal(d.rows[1].file.id, d.rows[3].file.id);
+  assert.equal(d.rows[2].line, 5);
+  assert.equal(d.rows[4].file.label, 'Ação.pdf');
+  assert.equal(d.rows[5].file.mime, 'audio/mpeg');
+  assert.equal(Reader.search(d.rows, 'PRESERVADA').length, 1);
+  assert.equal(Buffer.from(d.raw).toString(), android);
+});
+test('pasta extraída com acentos em formas diferentes, MP3 e PDF sem extensão', async () => {
+  const media = (body, name) => new File([body], name);
+  const folder = Reader.folder([media(android, 'Conversa do WhatsApp com Exemplo.txt'),
+    media('teste', 'IMG-001.jpg'), media('abc', 'Ação.pdf'.normalize('NFD')),
+    media('áudio', 'AUD-001.mp3'), media('%PDF-1.4', 'DOC-001')]);
+  const d = await Reader.load(folder);
+  assert.equal(d.entries.size, 4);
+  assert.equal((await d.getBlob(d.rows[6])).type, 'application/pdf');
+  assert.equal(await (await d.getBlob(d.rows[4])).text(), 'abc');
+  for (const row of [1, 3]) assert.equal(await (await d.getBlob(d.rows[row])).text(), 'teste');
+});
+test('aceita uma pasta de notas com uma única pessoa e sem segundos', async () => {
+  const body = '[13/09/24, 9:34] Eu: Nota\n[13/09/24, 9:35] Eu: <anexado: 00000009-PHOTO.jpg>';
+  const d = await Reader.load(Reader.folder([
+    new File([body], '_chat.txt'), new File(['foto'], '00000009-PHOTO.jpg'),
+    new File(['outro texto'], '00000011-outro.txt'),
+  ]));
+  assert.equal(d.names.length, 1);
+  assert.equal(d.rows[0].day, '2024-09-13');
+  assert.equal(d.rows[0].time, '09:34');
+  assert.equal(d.rows[0].out, true);
+  assert.equal(d.entries.size, 1);
+});
+test('em caso de dúvida não mistura anexos ou múltiplas conversas', async () => {
+  const t = new File([android], 'arquivo.txt');
+  await assert.rejects(Reader.load(Reader.folder([t,t])), /vários textos/);
+  const img = new File(['foto'], 'IMG-001.jpg');
+  const d = await Reader.load(Reader.folder([t,img,img]));
+  assert.equal(d.entries.size, 0);
+  await assert.rejects(Reader.load(Reader.folder([img])), /TXT da conversa/);
+});
+test('lê um arquivo acima de 700 MiB só pelas fatias necessárias', async () => {
+  const zip = makeZip(true), content = Buffer.from(await zip.arrayBuffer());
+  const shift = 800 * 1024 * 1024;
+  const central = content.readUInt32LE(content.length - 6);
+  content.writeUInt32LE(shift, central + 42);
+  content.writeUInt32LE(central + shift, content.length - 6);
+  let total = 0;
+  const file = {size: shift + content.length, slice(a, b) {
+    total += b - a;
+    assert.ok(total < 128 * 1024);
+    const part = Buffer.alloc(b - a);
+    content.copy(part, Math.max(0, shift - a), Math.max(0,a - shift), b - shift);
+    return new Blob([part]);
+  }};
+  assert.equal((await Reader.load(file)).rows.length, 9);
 });

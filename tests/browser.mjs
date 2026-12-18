@@ -1,6 +1,8 @@
 // End-to-end test. Everything served by this ephemeral test is synthetic.
 import { chromium, webkit } from 'playwright';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { createServer } from 'node:http';
 import { execFileSync } from 'node:child_process';
 import { once } from 'node:events';
@@ -11,21 +13,31 @@ const text = Array.from({ length: 320 }, (_, i) =>
   (i === 15 ? 'Café https://example.org' : i === 29 ? 'Mensagem apagada' : 'Teste ' + (i + 1))
 ).join('\n') + '\n';
 // Generate both ZIP modes using the Python standard library on the CI runner.
-function zip(name, body, withAttachment = false) {
+function zip(name, body, withAttachment = false, android = false) {
   const buffer = execFileSync('python3', ['-c', `
 import io, sys, zipfile
 buf = io.BytesIO()
 media = sys.argv[1] == 'true'
+android = sys.argv[2] == 'true'
+if android:
+    zipfile.ZIP64_LIMIT = 15
 with zipfile.ZipFile(buf, 'w', compression=zipfile.ZIP_STORED if media else zipfile.ZIP_DEFLATED) as z:
-    z.writestr('_chat.txt', sys.stdin.buffer.read())
+    z.writestr('Conversa do WhatsApp com Álvaro 🐦.txt' if android else '_chat.txt', sys.stdin.buffer.read())
+    if android:
+        z.writestr('DOC-002.pdf', b'%PDF-1.4')
     if media:
         z.writestr('00000001-Teste.pdf', b'%PDF-1.4')
 sys.stdout.buffer.write(buf.getvalue())
-`, String(withAttachment)], {input: body});
+`, String(withAttachment), String(android)], {input: body});
   return { name, mimeType: 'application/zip', buffer };
 }
 const short = '[02/02/2025, 10:00:00] Um: Mensagem curta\n' +
   '[02/02/2025, 10:00:01] Dois: <anexado: 00000001-Teste.pdf>\n';
+const sample = '11/01/2025 17:03 - Aviso local\n11/01/2025 17:04 - U: Conversa Android\n' +
+  '11/01/2025 17:05 - V: DOC-002.pdf (arquivo anexado)\n';
+const dir = mkdtempSync(join(tmpdir(), 'leitor-pasta-'));
+writeFileSync(join(dir,'_chat.txt'), '[13/09/24, 9:34] Eu: Minha nota\n[13/09/24, 9:35] Eu: <anexado: 00000001-Teste.pdf>');
+writeFileSync(join(dir,'00000001-Teste.pdf'), '%PDF-1.4');
 const types = { '.js': 'text/javascript', '.html': 'text/html', '.css': 'text/css', '.svg': 'image/svg+xml' };
 const files = ['index.html','app.js','vault.js','core.js','icons.js','style.css','pattern.svg'];
 const server = createServer((req, res) => {
@@ -51,10 +63,18 @@ try {
       const click = name => page.getByRole('button',{ name, exact: true }).click();
       await page.goto(origin);
       await page.locator('#file').setInputFiles([
-        zip('primeira.zip', text), zip('segunda.zip', short, true),
+        zip('primeira.zip', text), zip('segunda.zip', short, true), zip('terceira.zip', sample, false, true),
       ]);
       await page.getByText(/320 registros · somente texto/).waitFor();
       await page.getByText(/2 registros · 1 anexo/).waitFor();
+      await click('terceira.zip');
+      await page.getByText('Conversa Android', {exact:true}).waitFor();
+      await page.getByRole('button', {name:'Abrir DOC-002.pdf'}).waitFor();
+      await click('Dados da conversa');
+      await page.getByLabel('Remetente à direita').selectOption('0');
+      await click('Fechar');
+      await click('Mais opções');
+      await click('Trocar arquivo');
       await click('primeira.zip');
       await page.locator('#chat').waitFor();
       await click('Pesquisar');
@@ -98,9 +118,21 @@ try {
       await page.getByLabel('Senha da cópia local').fill('Amostra fictícia 13');
       await click('Desbloquear');
       await page.locator('#chat').waitFor();
+      await click('Mais opções');
+      await click('Trocar arquivo');
+      await page.getByRole('button', {name:'Abrir pasta extraída', exact:true}).waitFor();
+      await page.locator('#folder').setInputFiles(dir);
+      await page.getByText('Minha nota', {exact:true}).waitFor();
+      await page.getByRole('button', {name:'Abrir Teste.pdf'}).waitFor();
+      await click('Mais opções');
+      await click('Trocar arquivo');
+      await page.locator('#file').setInputFiles({name:'vazio.zip',mimeType:'application/zip',buffer:Buffer.from('invalid')});
+      await page.getByRole('alert').filter({hasText:'vazio.zip'}).waitFor();
+      await click('Fechar');
+      await page.getByText('Minha nota', {exact:true}).waitFor();
       assert.deepEqual(errors, []);
       assert.deepEqual(requests, []);
       console.log(engine.name(), 'ok');
     } finally { await browser.close(); }
   }
-} finally { server.close(); }
+} finally { server.close(); rmSync(dir, {recursive:true, force:true}); }
