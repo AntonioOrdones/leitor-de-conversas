@@ -14,6 +14,6 @@ Um site do GitHub Pages pode ser público mesmo quando o repositório é privado
 
 Outras páginas hospedadas na mesma origem podem acessar o armazenamento do navegador. Use uma origem de confiança, mantenha o aparelho bloqueado e use uma senha exclusiva. Uma página modificada ou uma extensão com acesso ao conteúdo pode ler os dados enquanto estiverem abertos. Para informações sensíveis, prefira usar uma cópia local revisada e desconectada.
 
-A validação por resumo identifica a exportação prevista. O índice do ZIP contém CRC-32 e tamanhos. A verificação de cada entrada ocorre na leitura. Esses controles não autenticam participantes e não certificam a origem das mensagens. O leitor não tenta recuperar conteúdo apagado.
+O leitor mostra o SHA-256 do texto selecionado e usa esse valor para separar as favoritas de cada versão. A abertura não depende de uma lista de textos ou anexos previamente cadastrados. O índice do ZIP contém CRC-32 e tamanhos. A verificação de cada entrada ocorre na leitura. Esses controles não autenticam participantes e não certificam a origem das mensagens. O leitor não tenta recuperar conteúdo apagado.
 
 Em caso de falha, comunique o problema ao mantenedor de forma privada. Descreva a versão do navegador e utilize somente exemplos fictícios.
