@@ -9,7 +9,7 @@ A página mostra uma **reconstrução do texto exportado**. As cores, a moldura,
 ## Como consultar
 
 1. Abra a página em um navegador moderno. Para usar a versão local, abra o arquivo index.html na pasta docs mantendo os arquivos ao lado.
-2. Selecione o ZIP original para ter acesso ao texto e aos anexos. O arquivo _chat.txt sozinho também funciona. Se o texto estiver aberto, use o botão de mais opções para vincular o ZIP.
+2. Escolha o ZIP original do WhatsApp ou o pacote offline, sem descompactar. Ambos permitem consultar o texto e os anexos. Se você só tem o arquivo `_chat.txt`, selecione-o para ler as mensagens. Se o texto estiver aberto, use o botão de mais opções para vincular o ZIP.
 3. Toque no nome do contato para ver informações, baixar o TXT original e consultar o resumo SHA-256. A ordem da exportação é mantida, inclusive quando um horário recua.
 4. Para reabrir sem escolher o arquivo outra vez, use **Mais opções → Guardar com senha**. A cópia fica apenas nesse navegador. Guarde o original em segurança.
 
@@ -26,7 +26,7 @@ A página mostra uma **reconstrução do texto exportado**. As cores, a moldura,
 | Seleção → três pontos | Copia, salva em TXT ou abre a impressão com identificação da seleção e da origem |
 | Esc | Fecha a tela atual, a busca ou o modo de seleção |
 
-O leitor aceita as duas versões do ZIP vinculadas a esta instalação. A conferência usa um resumo do texto e do índice de arquivos. Não há busca de mensagens remotas. Prévia de PDF, som e vídeo dependem do navegador e dos formatos instalados. Arquivos de escritório podem ser baixados e abertos nos aplicativos correspondentes. Conteúdo já omitido ou apagado permanece indicado como tal.
+O leitor aceita os dois ZIPs originais vinculados a esta instalação e o pacote offline correspondente. Neste último, a reprodução usa as cópias de áudio em M4A e o download preserva o Opus original. Ao abrir o pacote no site, o leitor extrai o texto codificado sem executar o HTML do pacote. A conferência usa um resumo do texto e do índice de arquivos. Não há busca de mensagens remotas. Prévia de PDF, som e vídeo dependem do navegador e dos formatos instalados. Arquivos de escritório podem ser baixados e abertos nos aplicativos correspondentes. Conteúdo já omitido ou apagado permanece indicado como tal.
 
 ## Manutenção no GitHub Pages
 
