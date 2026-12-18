@@ -1,0 +1,12 @@
+{
+  "name": "leitor-de-conversa",
+  "version": "1.0.0",
+  "description": "Leitura local de uma exportação de conversa",
+  "private": true,
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "test": "node --test tests/core.test.cjs tests/site.test.cjs",
+    "test:browser": "node tests/browser.mjs",
+    "publish:pages": "node scripts/publish.mjs"
+  }
+}

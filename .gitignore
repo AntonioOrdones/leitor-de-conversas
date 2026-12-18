@@ -1,0 +1,25 @@
+# Keep only explicitly tracked application assets in this repository.
+*
+!/.gitignore
+!/.gitattributes
+!/README.md
+!/SECURITY.md
+!/package.json
+!/docs/
+!/docs/index.html
+!/docs/app.js
+!/docs/core.js
+!/docs/icons.js
+!/docs/vault.js
+!/docs/style.css
+!/docs/pattern.svg
+!/docs/.nojekyll
+!/tests/
+!/tests/core.test.cjs
+!/tests/site.test.cjs
+!/tests/browser.mjs
+!/scripts/
+!/scripts/publish.mjs
+!/.github/
+!/.github/workflows/
+!/.github/workflows/ci.yml
