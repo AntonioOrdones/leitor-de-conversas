@@ -107,7 +107,7 @@
     $('unlock').hidden = $('forget').hidden = !state.saved;
     $('welcome').textContent = state.saved ? 'Conversa protegida' : 'Abrir conversa';
     $('intro').textContent = state.saved ? 'Digite a senha que você escolheu neste navegador.'
-      : 'Selecione um dos ZIPs exportados ou o arquivo _chat.txt desta conversa.';
+      : 'Escolha o ZIP do WhatsApp ou o pacote offline, sem extrair. Para ler só o texto, selecione o _chat.txt.';
     $('choose').className = state.saved ? 'linkbtn' : 'primary';
     $('choose').textContent = state.saved ? 'Usar arquivo original' : 'Escolher arquivo';
   }
@@ -133,7 +133,7 @@
     loading(true, 'Conferindo o arquivo…');
     try { await start(file); }
     catch (error) {
-      const message = error.constructor === Error ? error.message : 'Não foi possível ler este arquivo. Selecione um dos ZIPs originais ou o TXT.';
+      const message = error.constructor === Error ? error.message : 'Não foi possível ler este arquivo. Selecione o ZIP da conversa ou o TXT.';
       loading(false, message);
       if (chat) toast(message);
     }
@@ -229,7 +229,7 @@
       const audio = playback && row.kind === 'audio';
       return (audio ? 'compativel/' : 'arquivos/') + row.file.id + '.' + (audio ? 'm4a' : row.file.ext);
     }
-    return URL.createObjectURL(await chat.getBlob(row));
+    return URL.createObjectURL(await chat.getBlob(row, playback));
   }
   function revoke(url) { if (url?.startsWith('blob:')) URL.revokeObjectURL(url); }
   async function attach(node, row, onError) {
@@ -936,7 +936,7 @@
     bottom.append(btn('Ver na conversa', () => jump(row.id), 'bubble'));
     if (!hasFile(row)) {
       const empty = el('div', 'empty-state');
-      empty.append(el('p', '', 'Este anexo precisa do ZIP original. Escolha o ZIP para abrir todos os arquivos.'),
+      empty.append(el('p', '', 'Escolha o ZIP do WhatsApp ou o pacote offline para acessar todos os anexos.'),
         btn('Vincular ZIP', () => source.click(), null, 'primary'));
       stage.append(empty); return;
     }
