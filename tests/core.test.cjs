@@ -91,3 +91,13 @@ test('rejeita CRC incorreto e índice truncado', async () => {
   await assert.rejects(Reader.extract(zip, entries.get('chat')), /integridade/);
   await assert.rejects(Reader.directory(zip.slice(0, -1)));
 });
+
+test('no pacote offline lê somente o texto codificado e ignora o HTML', () => {
+  const body = Buffer.from(fixture).toString('base64');
+  const html = '<script>throw new Error("não executar")</script>' +
+    '<script type="application/octet-stream" id="local-chat">' + body + '</script>';
+  const raw = Reader.offlineText(Buffer.from(html));
+  assert.equal(Buffer.from(raw).toString('utf8'), fixture);
+  assert.throws(() => Reader.offlineText(Buffer.from('<html>sem dados</html>')), /inválido/);
+  assert.throws(() => Reader.offlineText(Buffer.from(html.replace(body, '<img src=x>'))), /inválido/);
+});
