@@ -67,9 +67,8 @@ test('CRC-32 confere com vetor padrão', () => {
   assert.equal(Reader.crc32(Buffer.from('123456789')), 0xcbf43926);
 });
 
-function makeZip(compress, bad = false) {
-  const name = Buffer.from('pasta/_chat.txt');
-  const raw = Buffer.from(fixture);
+function makeZip(compress, bad = false, filename = 'pasta/_chat.txt', raw = Buffer.from(fixture)) {
+  const name = Buffer.from(filename);
   const data = compress ? deflateRawSync(raw) : raw;
   const local = Buffer.alloc(30);
   const central = Buffer.alloc(46);
@@ -188,4 +187,20 @@ test('lê um arquivo acima de 700 MiB só pelas fatias necessárias', async () =
     return new Blob([part]);
   }};
   assert.equal((await Reader.load(file)).rows.length, 9);
+});
+
+test('lista ZIPs internos sem misturar o conteúdo e abre só o escolhido', async () => {
+  const inner = makeZip(true);
+  const content = Buffer.from(await inner.arrayBuffer());
+  const outer = makeZip(true, false, 'pasta/conversa.zip', content);
+  const bundle = await Reader.load(outer);
+  assert.equal(bundle.children.length, 1);
+  assert.equal(bundle.children[0].name, 'conversa.zip');
+  assert.equal((await Reader.load(bundle.children[0])).rows.length, 9);
+  const folder = Reader.folder([new File([content], 'a.zip'), new File([content], 'b.zip')]);
+  const choices = await Reader.load(folder);
+  assert.equal(choices.children.length, 2);
+  assert.equal((await Reader.load(choices.children[1])).rows.length, 9);
+  const deep = await Reader.load(makeZip(true, false, 'sub.zip', Buffer.from(await outer.arrayBuffer())));
+  await assert.rejects(Reader.load(deep.children[0]), /mais de uma camada/);
 });
