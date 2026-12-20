@@ -6,7 +6,7 @@
 - A folha de estilos, os ícones e a textura são locais. A política de conteúdo bloqueia conexões programáticas. Apenas links HTTP e HTTPS podem ser abertos manualmente. A página de destino pode registrar o acesso e os parâmetros do próprio link.
 - O tema, o tamanho do texto, a exibição de segundos, a posição dos remetentes e os números dos registros favoritos são preferências locais sem criptografia. Não incluem o corpo das mensagens. Em computador compartilhado, limpe os dados do site após o uso.
 - A opção de guardar uma cópia usa IndexedDB, PBKDF2 com SHA-256, 600 mil iterações, sal aleatório e AES-GCM de 256 bits. Cada bloco tem um vetor de inicialização aleatório e dados associados à posição, ao tipo e ao tamanho do arquivo. A senha e a chave derivada não são gravadas pelo leitor.
-- Para pastas e ZIPs a partir de 700 MiB, a opção de salvar com senha guarda apenas o TXT. A remoção da cópia pelo botão da tela inicial mantém os originais, as preferências e os arquivos já baixados. O navegador pode remover dados por falta de espaço. Mantenha cópias dos originais em local seguro.
+- Para pastas, ZIPs internos e ZIPs a partir de 700 MiB, a opção de salvar com senha guarda apenas o TXT. A remoção da cópia pelo botão da tela inicial mantém os originais, as preferências e os arquivos já baixados. O navegador pode remover dados por falta de espaço. Mantenha cópias dos originais em local seguro.
 
 ## Limites
 

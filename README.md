@@ -26,8 +26,9 @@ O navegador pode pedir para confirmar o acesso aos arquivos da pasta. Selecione 
 - **iPhone**. Aceita o `_chat.txt`, com data e hora entre colchetes e anexos numerados. Os segundos são preservados quando aparecem no arquivo.
 - **Remetentes**. Uma exportação pode conter avisos, um único remetente, duas pessoas ou um grupo. Em conversas de duas pessoas, o segundo nome a aparecer fica à direita por padrão. O leitor permite trocar os lados em **Dados da conversa**. A posição dos balões é uma preferência visual.
 - **Anexos**. A lista de arquivos informa o total de anexos distintos. Quando o mesmo arquivo é citado em várias mensagens, a galeria mantém cada ocorrência no lugar correspondente. O leitor ignora anexos de nome ambíguo.
+- **ZIPs internos**. Se o pacote não tiver o TXT principal, o leitor lista os ZIPs que estão dentro dele. Clique no arquivo desejado para abrir aquela conversa. A lista admite uma camada, até 500 ZIPs internos e até 1 GiB por ZIP interno compactado no pacote. O histórico principal só pode ser exibido com seu próprio TXT.
 - **Limites**. O leitor aceita ZIP e ZIP64 em um volume, sem senha, armazenado ou com Deflate. Ele lê o índice e o texto por partes do ZIP e carrega as mídias conforme a navegação. O TXT deve ter até 32 MiB. O índice pode ter até 150 mil entradas ou 64 MiB. Para abrir um anexo individual acima de 256 MiB, use a pasta extraída. Cada pasta ou ZIP deve conter apenas uma conversa.
-- **Cópia protegida**. Em pastas ou ZIPs a partir de 700 MiB, a cópia com senha inclui somente o texto. O limite se aplica ao armazenamento opcional da cópia. Mantenha os arquivos originais para abrir as mídias.
+- **Cópia protegida**. Em pastas, ZIPs internos ou ZIPs a partir de 700 MiB, a cópia com senha inclui somente o texto. O limite se aplica ao armazenamento opcional da cópia. Mantenha os arquivos originais para abrir as mídias.
 
 Os registros que indicam mídias omitidas ou mensagens apagadas continuam visíveis. Para acessar um anexo é necessário abrir a versão que o contém. A leitura de um TXT não recupera anexos ausentes.
 
