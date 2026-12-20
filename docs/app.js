@@ -80,7 +80,9 @@
   }
   function avatar(name, large = false) {
     const names = name.replace(/^~/u, '').trim().split(/\s+/);
-    return el('span', 'avatar' + (large ? ' large' : ''), names[0][0] + names.at(-1)[0]);
+    const first = Array.from(names[0])[0] || '?';
+    const last = names.length > 1 ? Array.from(names.at(-1))[0] : '';
+    return el('span', 'avatar' + (large ? ' large' : ''), first + last);
   }
   function updateTheme() {
     document.documentElement.classList.toggle('dark', state.dark);
@@ -97,6 +99,7 @@
   $('brand').append(glyph('bubble', 40));
   $('assurance').prepend(glyph('lock', 14));
   $('choose').onclick = () => source.click();
+  $('chooseFolder').prepend(glyph('folder', 20));
   $('forget').onclick = async () => {
     if (!confirm('Apagar a cópia protegida deste navegador? O arquivo original permanecerá intacto.')) return;
     try {
@@ -110,7 +113,7 @@
     $('unlock').hidden = $('forget').hidden = !state.saved;
     $('welcome').textContent = state.saved ? 'Conversa protegida' : 'Leitor de conversas';
     $('intro').textContent = state.saved ? 'Digite a senha que você escolheu neste navegador.'
-      : 'Selecione um ou mais ZIPs do WhatsApp, sem extrair. Você também pode abrir um TXT ou o pacote offline.';
+      : 'Escolha o ZIP ou TXT do WhatsApp para Android ou iPhone. Para arquivos grandes, você também pode abrir a pasta extraída.';
     $('choose').className = state.saved ? 'linkbtn' : 'primary';
     $('choose').textContent = state.saved ? 'Abrir outros arquivos' : 'Escolher arquivos';
   }
@@ -131,55 +134,95 @@
     } catch { loading(false, 'Senha incorreta ou cópia indisponível. Você também pode reabrir o ZIP original.'); }
     $('key').value = '';
   };
+  function fileError(error) {
+    return error?.constructor === Error ? error.message :
+      'Não consegui ler o arquivo. Se estiver na nuvem, baixe uma cópia para o computador. Também é possível usar “Extrair tudo” e abrir a pasta.';
+  }
   async function importFile(file) {
     if (!file || state.busy) return;
-    loading(true, 'Conferindo o arquivo…');
+    loading(true, 'Abrindo a conversa…');
     try { await start(file); }
     catch (error) {
-      const message = error.constructor === Error ? error.message : 'Não foi possível ler este arquivo. Selecione o ZIP da conversa ou o TXT.';
+      const message = fileError(error);
       loading(false, message);
-      if (chat || panel.open) toast(message);
+      if (chat || panel.open) filePicker(message, file);
+    }
+  }
+  function collectChildren(data, file) {
+    for (const child of data.children) {
+      opened.set(child, 'Dentro de ' + sourceLabel(file) + ' · ' + bytesLabel(child.size));
     }
   }
   function fileSummary(data) {
-    const available = data.rows.filter(r => r.file && data.entries.has(r.file.id)).length;
+    const available = new Set(data.rows.filter(r => r.file && data.entries.has(r.file.id)).map(r => r.file.id)).size;
     const range = data.rows[0].date + ' a ' + data.rows.at(-1).date;
-    return range + ' · ' + nf.format(data.rows.length) + ' registros · ' +
+    return data.format + ' · ' + range + ' · ' + nf.format(data.rows.length) + ' registros · ' +
       (available ? nf.format(available) + (available === 1 ? ' anexo' : ' anexos') : 'somente texto');
   }
-  function filePicker() {
+  function filePicker(error = '', failed = null) {
     const body = show('Arquivos selecionados');
+    if (failed) {
+      const warning = el('div', 'read-error');
+      warning.setAttribute('role', 'alert');
+      warning.append(el('strong', '', sourceLabel(failed)), el('p', '', error));
+      body.append(warning);
+    }
+    body.append(box(action('Escolher mais arquivos', 'file', () => source.click(), 'ZIP ou TXT do WhatsApp'),
+      action('Abrir pasta extraída', 'folder', chooseFolder, 'Selecione a pasta com o TXT e as mídias')));
+    if ([...opened.keys()].some(file => file.unpack)) {
+      body.append(el('p', 'archive-note', 'O pacote contém ZIPs internos. Escolha um deles para ler a conversa. O histórico principal depende do TXT da exportação.'));
+    }
     const items = [];
     for (const [file, note] of opened) {
-      const entry = action(sourceLabel(file), original === file ? 'check' : 'file', () => {
+      const entry = action(sourceLabel(file), original === file ? 'check' : file.members ? 'folder' : 'file', () => {
         if (file === original) closePanel();
         else return importFile(file);
       }, note);
       entry.classList.add('source-item');
       items.push(entry);
     }
-    body.append(box(...items), box(action('Escolher mais arquivos', 'folder', () => source.click())));
+    if (items.length) body.append(box(...items));
   }
   async function chooseFiles(files) {
     if (!files.length || state.busy) return;
     if (files.length === 1) return importFile(files[0]);
-    // Keep only local File handles and summaries for inactive conversations.
-    // Reading the ZIP index and TXT here never decompresses the media.
+    if (files.some(f => /\.txt$/i.test(f.name)) && files.some(f => !/\.(zip|txt)$/i.test(f.name))) {
+      return importFile(Reader.folder(files));
+    }
+    // Keep just the handles and a short description for inactive sources.
     loading(true, 'Lendo arquivos…');
     for (const [i, file] of files.entries()) {
       $('notice').textContent = 'Lendo arquivo ' + (i + 1) + ' de ' + files.length + '…';
-      try { opened.set(file, fileSummary(await Reader.load(file))); }
-      catch (error) {
-        opened.set(file, error.constructor === Error ? error.message : 'Não foi possível ler este arquivo.');
+      try {
+        const data = await Reader.load(file);
+        if (data.children) collectChildren(data, file);
+        else opened.set(file, fileSummary(data));
       }
+      catch (error) { opened.set(file, fileError(error)); }
     }
     loading(false, '');
     filePicker();
   }
+  const folderInput = $('folder');
+  function chooseFolder() {
+    if (!('webkitdirectory' in folderInput)) {
+      const warning = 'Neste navegador, use “Escolher arquivos” para abrir o ZIP ou o TXT. No computador, Chrome e Edge também permitem selecionar a pasta.';
+      if (panel.open) toast(warning);
+      else $('notice').textContent = warning;
+      return;
+    }
+    folderInput.click();
+  }
+  $('chooseFolder').onclick = chooseFolder;
+  folderInput.onchange = () => {
+    const files = Array.from(folderInput.files);
+    folderInput.value = '';
+    if (files.length) return importFile(Reader.folder(files));
+  };
   source.onchange = () => {
     const files = Array.from(source.files);
     source.value = '';
-    chooseFiles(files);
+    return chooseFiles(files);
   };
   addEventListener('dragover', event => event.preventDefault());
   addEventListener('drop', event => {
@@ -189,7 +232,19 @@
   function hasFile(row) { return !!(manifest?.[row.file.id] || chat.entries.has(row.file.id)); }
   function fileSize(row) { return manifest?.[row.file.id]?.size ?? chat.entries.get(row.file.id)?.size; }
   async function start(file) {
-    const data = await Reader.load(file);
+    let selectedArchive;
+    if (file.unpack) {
+      const pending = show('Abrindo ZIP interno');
+      pending.append(el('p', 'archive-note', 'Lendo ' + sourceLabel(file) + ' no aparelho…'));
+      selectedArchive = await file.unpack();
+    }
+    const data = await Reader.load(selectedArchive || file);
+    if (data.children) {
+      collectChildren(data, file);
+      loading(false, '');
+      filePicker();
+      return;
+    }
     const previous = chat?.sha === data.sha ? currentId() : null;
     clearTimeout(delay);
     clearTimeout(scrollTimer);
@@ -208,7 +263,12 @@
     $('gate').inert = false;
     chat = data;
     original = file;
+    // Preserve the compressed parent handle, not another uncompressed copy.
+    state.nested = !!selectedArchive;
     rows = data.rows;
+    const savedSide = readPref('side:' + data.sha, null);
+    if (Number.isInteger(savedSide) && data.names[savedSide]) setRightSide(savedSide);
+    else state.right = data.names.length > 2 ? -1 : data.names.length - 1;
     opened.set(file, fileSummary(data));
     favoriteKey = 'favorites:' + chat.sha;
     const legacy = localKey === 'leitor:' + data.legacy + ':' ? readPref('favorites', []) : [];
@@ -230,8 +290,18 @@
     renderAt(previous ?? rows.length - 1, previous === null ? 'bottom' : 'center');
     if (!manifest && !chat.entries.size) toast('Esta exportação contém somente texto.');
   }
+  function setRightSide(index) {
+    state.right = index;
+    for (const row of rows) row.out = !!row.sender && row.sender === chat.names[index];
+  }
+  function titleName() {
+    if (!chat.names.length) return 'Avisos da conversa';
+    if (chat.names.length > 2) return 'Conversa em grupo';
+    const name = chat.names.length === 1 ? chat.names[0] : chat.names[1 - state.right];
+    return name.replace(/^~/u, '').trim() || name;
+  }
   function mainHeader() {
-    const name = chat.names[0].replace(/^~/u, '').trim() || chat.names[0];
+    const name = titleName();
     const contact = btn('Dados da conversa', showInfo, null, 'contact');
     const caption = el('span', 'contact-text');
     caption.append(el('strong', '', name), el('small', '', 'Reconstrução do texto exportado'));
@@ -459,7 +529,7 @@
     }, null, 'filecard');
     const label = el('strong');
     highlight(label, row.file.label);
-    const ext = row.file.ext.toUpperCase();
+    const ext = row.file.ext.toUpperCase() || 'ARQ';
     const badge = el('span', 'badge ' + row.file.ext, ext);
     const info = el('span');
     info.append(label, el('small', '', fileSize(row) ? bytesLabel(fileSize(row)) : 'Abrir com o ZIP'));
@@ -472,7 +542,7 @@
     outer.dataset.id = row.id;
     outer.dataset.day = row.day;
     const prev = rows[row.id - 1];
-    const groupStart = !prev || prev.day !== row.day || prev.out !== row.out || prev.kind === 'system';
+    const groupStart = !prev || prev.day !== row.day || prev.sender !== row.sender || prev.kind === 'system';
     if (groupStart) outer.classList.add('first');
     if (!prev || prev.day !== row.day) outer.append(el('div', 'date', friendly(row.day)));
     const wrap = el('div', 'wrap');
@@ -500,6 +570,7 @@
       if (!row.id) bubble.append(glyph('lock', 13));
       bubble.append(messageText(row));
     } else {
+      if (chat.names.length > 2 && groupStart) bubble.append(el('strong', 'author', row.sender));
       if (row.kind === 'audio') bubble.append(audioBubble(row));
       if (['photo', 'video', 'sticker'].includes(row.kind)) bubble.append(thumbnail(row));
       if (row.kind === 'doc') bubble.append(fileCard(row));
@@ -696,11 +767,12 @@
     head.querySelector('button')?.focus({ preventScroll: true });
     return body;
   }
+  function saveTextOnly() { return state.nested || original.members || original.size >= 700 * 1024 * 1024; }
   function menu() {
     const body = show('Conversa');
     const extras = [];
 
-    if (!portable) extras.push(action('Guardar com senha', 'lock', protect,
+    if (!portable) extras.push(action(saveTextOnly() ? 'Guardar só o texto com senha' : 'Guardar com senha', 'lock', protect,
       state.saved ? 'Substituir a cópia deste navegador' : 'Opcional, só neste navegador'));
     if (!portable) extras.push(action('Fechar conversa', 'box', () => location.reload()));
     body.append(box(!manifest && action('Trocar arquivo', 'folder', filePicker,
@@ -750,16 +822,34 @@
   function showInfo() {
     const body = show('Dados da conversa');
     const intro = el('div', 'identity');
-    intro.append(avatar(chat.names[0], true), el('h2', '', chat.names[0]),
-      el('p', '', 'Conversa com ' + chat.names[1]));
-    const total = rows.filter(r => r.file).length;
-    const available = rows.filter(r => r.file && hasFile(r)).length;
+    const title = titleName();
+    intro.append(avatar(title, true), el('h2', '', title),
+      el('p', '', chat.format + ' · ' + (chat.names.length === 2 ? 'Conversa com ' + chat.names[state.right] :
+        chat.names.length === 1 ? 'Um remetente' : nf.format(chat.names.length) + ' participantes')));
+    const total = new Set(rows.filter(r => r.file).map(r => r.file.id)).size;
+    const available = new Set(rows.filter(r => r.file && hasFile(r)).map(r => r.file.id)).size;
+    if (chat.names.length > 1) {
+      const align = el('select', 'align-side');
+      align.setAttribute('aria-label', 'Remetente à direita');
+      if (chat.names.length > 2) align.append(new Option('Todos à esquerda', '-1'));
+      chat.names.forEach((name, i) => align.append(new Option(name, String(i))));
+      align.value = String(state.right);
+      align.onchange = () => {
+        setRightSide(Number(align.value));
+        savePref('side:' + chat.sha, state.right);
+        keepPlace(mainHeader);
+        showInfo();
+      };
+      const control = el('label', 'align-label', 'Remetente à direita');
+      control.append(align);
+      intro.append(control);
+    }
     const reversals = rows.filter((r, i) => i > 0 && r.day + r.time < rows[i - 1].day + rows[i - 1].time);
     const details = el('div', 'details');
     details.append(el('strong', '', 'Reconstrução do texto exportado'),
       el('p', '', 'Esta tela foi gerada a partir do arquivo de texto. Não é uma captura original do WhatsApp. Não há confirmação de entrega ou leitura.'),
       el('p', '', 'Os horários seguem o arquivo, sem conversão de fuso. Registros vazios, avisos e mídias omitidas permanecem identificados.'),
-      el('p', '', 'Toque em uma mensagem para consultar o horário com segundos e o trecho original.'),
+      el('p', '', 'Toque em uma mensagem para consultar o trecho original. Os segundos aparecem somente quando constam no arquivo.'),
       el('small', '', 'SHA-256 do texto aberto'), el('code', '', chat.sha));
     body.append(intro, box(action('Mídias, links e docs', 'photo', () => collection(),
       nf.format(available) + ' de ' + nf.format(total) + ' anexos disponíveis'),
@@ -810,6 +900,7 @@
   }
   function protect() {
     const body = show('Guardar neste navegador', menu);
+    const copy = saveTextOnly() ? new File([chat.raw], '_chat.txt') : original;
     const form = el('form', 'details');
     const password = el('input'), again = el('input');
     for (const field of [password, again]) {
@@ -822,8 +913,9 @@
     const submit = el('button', 'primary', 'Guardar com senha');
     const progress = el('p');
     progress.setAttribute('role', 'status');
+    if (copy !== original) form.append(el('p', '', 'Para pastas, ZIPs internos ou ZIPs grandes, a cópia protegida guarda o texto. Abra o original para acessar as mídias.'));
     if (state.saved) form.append(el('p', '', 'Apenas uma cópia pode ficar salva. Ao guardar este arquivo, você substituirá a cópia protegida anterior.'));
-    form.append(el('p', '', 'A cópia de ' + bytesLabel(original.size) + ' ficará criptografada neste navegador. A senha será pedida ao reabrir o site.'),
+    form.append(el('p', '', 'A cópia de ' + bytesLabel(copy.size) + ' ficará criptografada neste navegador. A senha será pedida ao reabrir o site.'),
       el('p', '', 'Mantenha o original. O navegador pode remover dados locais e não há recuperação de senha.'),
       password, again, submit, progress);
     form.onsubmit = async e => {
@@ -833,7 +925,7 @@
       state.busy = submit.disabled = true;
       progress.textContent = 'Preparando a cópia…';
       try {
-        await Vault.save(original, password.value, p => { progress.textContent = 'Guardando… ' + Math.round(p * 100) + '%'; });
+        await Vault.save(copy, password.value, p => { progress.textContent = 'Guardando… ' + Math.round(p * 100) + '%'; });
         state.saved = true;
         if (form.isConnected) closePanel();
         toast('Cópia protegida neste navegador.');
@@ -968,9 +1060,11 @@
   async function saveItem(row) {
     try {
       const url = await fileURL(row);
-      downloadURL(url, row.file.name.replace(/[\\/:*?"<>|]/g, '-'));
+      const filename = row.file.ext === 'pdf' && !/\.pdf$/i.test(row.file.name)
+        ? row.file.name.replace(/\.+$/u, '') + '.pdf' : row.file.name;
+      downloadURL(url, filename.replace(/[\\/:*?"<>|]/g, '-'));
       setTimeout(() => revoke(url), 60000);
-    } catch { toast('O arquivo está indisponível. Confira o ZIP original.'); }
+    } catch (error) { toast(fileError(error)); }
   }
   async function showFile(row, back = null) {
     const { file } = row;
@@ -1005,8 +1099,9 @@
     bottom.append(btn('Ver na conversa', () => jump(row.id), 'bubble'));
     if (!hasFile(row)) {
       const empty = el('div', 'empty-state');
-      empty.append(el('p', '', 'Escolha o ZIP do WhatsApp ou o pacote offline para acessar todos os anexos.'),
-        btn('Escolher ZIP', () => source.click(), null, 'primary'));
+      empty.append(el('p', '', 'Esse anexo não está na versão aberta. Escolha o ZIP ou a pasta que contém o arquivo.'),
+        btn('Escolher ZIP', () => source.click(), null, 'primary'),
+        btn('Abrir pasta extraída', chooseFolder, null, 'linkbtn'));
       stage.append(empty); return;
     }
     bottom.append(btn('Baixar original', () => saveItem(row), 'downfile'));

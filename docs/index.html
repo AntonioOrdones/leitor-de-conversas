@@ -9,7 +9,7 @@
   <meta name="referrer" content="no-referrer">
   <title>Leitor de conversas</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='11' fill='%23098569'/%3E%3Cpath d='M9 10h22v16H18l-7 5v-5H9z' fill='white'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="style.css?v=2.0.0">
+  <link rel="stylesheet" href="style.css?v=3.0.0">
 </head>
 <body>
   <main id="phone">
@@ -18,12 +18,13 @@
       <div class="gate-inner">
         <div class="brand" id="brand"></div>
         <h1 id="welcome">Leitor de conversas</h1>
-        <p id="intro">Selecione um ou mais ZIPs do WhatsApp, sem extrair. Você também pode abrir um TXT ou o pacote offline.</p>
+        <p id="intro">Escolha o ZIP ou TXT do WhatsApp para Android ou iPhone. Para arquivos grandes, você também pode abrir a pasta extraída.</p>
         <form id="unlock" hidden>
           <input aria-label="Senha da cópia local" type="password" id="key" autocomplete="current-password" required placeholder="Senha da cópia local">
           <button class="primary">Desbloquear</button>
         </form>
         <button id="choose" class="primary">Escolher arquivos</button>
+        <button id="chooseFolder" class="folder-btn">Abrir pasta extraída</button>
         <button id="forget" class="danger linkbtn" hidden>Apagar a cópia deste navegador</button>
         <p class="fine" id="assurance">As mensagens e os anexos ficam no seu aparelho.</p>
         <p id="notice" role="status"></p>
@@ -53,13 +54,14 @@
     <dialog id="panel" aria-labelledby="panelTitle"></dialog>
     <div id="toast" role="status" hidden></div>
     <input type="file" id="file" multiple hidden accept=".zip,.txt,application/zip,text/plain">
+    <input type="file" id="folder" webkitdirectory multiple hidden>
     <noscript>Ative o JavaScript no seu navegador para consultar a conversa.</noscript>
   </main>
   <section id="print"></section>
   <!-- LOCAL_DATA -->
-  <script src="core.js?v=2.0.0"></script>
-  <script src="vault.js?v=2.0.0"></script>
-  <script src="icons.js?v=2.0.0"></script>
-  <script src="app.js?v=2.0.0"></script>
+  <script src="core.js?v=3.0.0"></script>
+  <script src="vault.js?v=3.0.0"></script>
+  <script src="icons.js?v=3.0.0"></script>
+  <script src="app.js?v=3.0.0"></script>
 </body>
 </html>
